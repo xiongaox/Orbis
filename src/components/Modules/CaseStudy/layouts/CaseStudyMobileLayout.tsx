@@ -223,13 +223,13 @@ export default function CaseStudyMobileLayout(props: CaseStudyLayoutProps) {
     );
 
     return (
-        <div ref={setDrawerHost} className="relative flex-1 min-h-0 min-w-0 flex flex-col">
+        <div ref={setDrawerHost} className="relative flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
             {/* 并排式抽屉：主内容整体平移让位（宽度不变、不重排），侧栏从侧边推出。
                 只移动不缩放，正文可读性不受影响；关闭后 transform 归零。
                 主内容不再包内缩圆角外框（那圈 m-2 + 边框白占 16px 间距），
                 侧栏仍是浮起圆角卡片，与八字/奇门移动端同款。 */}
             <div
-                className="relative flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col transition-transform duration-300 ease-out bg-background"
+                className="relative flex-1 min-h-0 min-w-0 flex flex-col transition-transform duration-300 ease-out bg-background will-change-transform"
                 style={inlineOffset ? { transform: inlineOffset } : undefined}
             >
                 {/* 并排式抽屉打开时，主内容上的透明点击区负责关闭（无遮罩，不影响观感） */}

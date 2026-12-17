@@ -22,6 +22,7 @@ import {
     type CaseNavSlot,
 } from '../../lib/mobileNavStorage';
 import { caseStudyLockKey } from '../../lib/lockedChartStorage';
+import { reorderPagesForLock } from '../../lib/mobileNavLockLayout';
 import { haptic } from '../../utils/haptics';
 
 interface MobileTabBarProps {
@@ -168,7 +169,10 @@ export default function MobileTabBar({
     };
 
     const barSlots = useMemo<BarSlot[]>(() => {
-        const list = buildSlots(page);
+        // 展示层重排：第二次锁定后，把后锁定槽对齐到先锁定槽所在列，点同一位置即可切页；
+        // 同页双锁则收成一个循环槽（纯展示，取消锁定即复原，look 见 mobileNavLockLayout）。
+        const pages = reorderPagesForLock<BarSlot>([buildSlots(0), buildSlots(1)], lockedCharts);
+        const list = pages[page];
         return withLockCycling(list);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [page, profileOpen, activeChart, activeCaseSlot, slots, caseSlots, lockedCharts, onSelectChart, onOpenProfile, onSelectCaseSlot]);
@@ -199,8 +203,18 @@ export default function MobileTabBar({
                 <button
                     key={slot.key}
                     type="button"
-                    onClick={slot.onTap}
+                    onClick={(event) => {
+                        // 桌面调试用：⌘/Ctrl + 单击切换该槽锁定（真机仍用左右滑）。
+                        // 普通单击维持原有选槽 / 锁定轮换逻辑。
+                        if ((event.metaKey || event.ctrlKey) && slot.lockable) {
+                            event.preventDefault();
+                            onToggleSlotLock(slot.key);
+                            return;
+                        }
+                        slot.onTap();
+                    }}
                     data-slot-key={slot.key}
+                    title={slot.lockable ? '⌘/Ctrl + 单击：锁定 / 解锁' : undefined}
                     className={`flex-1 touch-manipulation ${labelClass}`}
                 >
                     {slot.active && (
@@ -249,23 +263,20 @@ export default function MobileTabBar({
     useEffect(() => {
         const node = navRef.current;
         if (!node) return;
-        const start = (event: TouchEvent) => {
-            const touch = event.touches[0];
-            if (!touch) return;
+        // 手势核心：begin/move/end 与具体输入无关，触屏与指针共用同一套判定
+        const begin = (x: number, y: number, target: EventTarget | null) => {
             // 新手势开始即作废上一次的吞 click 标记（见 swallowClickRef 注释）
             swallowClickRef.current = false;
             // 左右滑锁定只作用于按下时所在的槽位
-            const target = event.target as HTMLElement | null;
-            const key = target?.closest<HTMLElement>('[data-slot-key]')?.dataset.slotKey;
+            const key = (target as HTMLElement | null)?.closest<HTMLElement>('[data-slot-key]')?.dataset.slotKey;
             const slot = key ? slotsRef.current.find((item) => item.key === key) ?? null : null;
-            gestureRef.current = { y0: touch.clientY, x0: touch.clientX, slot, fired: false };
+            gestureRef.current = { y0: y, x0: x, slot, fired: false };
         };
-        const move = (event: TouchEvent) => {
+        const move = (x: number, y: number) => {
             const gesture = gestureRef.current;
-            const touch = event.touches[0];
-            if (!gesture || !touch || gesture.fired) return;
-            const dy = touch.clientY - gesture.y0;
-            const dx = touch.clientX - gesture.x0;
+            if (!gesture || gesture.fired) return;
+            const dy = y - gesture.y0;
+            const dx = x - gesture.x0;
             // 横向明显大于纵向 → 切换该槽位的锁定状态（任一方向都可）
             const horizontal = Math.abs(dx) > Math.abs(dy) * PAGE_SWIPE_RATIO;
             if (horizontal && Math.abs(dx) >= PAGE_SWIPE_DISTANCE_PX) {
@@ -297,15 +308,60 @@ export default function MobileTabBar({
             gestureRef.current = null;
             setPulling(false);
         };
-        node.addEventListener('touchstart', start, { passive: true });
-        node.addEventListener('touchmove', move, { passive: true });
+
+        // ---- 触屏：原有逻辑，保持不变 ----
+        const onTouchStart = (event: TouchEvent) => {
+            const touch = event.touches[0];
+            if (!touch) return;
+            begin(touch.clientX, touch.clientY, event.target);
+        };
+        const onTouchMove = (event: TouchEvent) => {
+            const touch = event.touches[0];
+            if (!touch) return;
+            move(touch.clientX, touch.clientY);
+        };
+
+        // ---- 指针（鼠标 / 触控板 / 触控笔）：桌面端没有 touch 事件，靠它左右拖拽才能锁定。
+        // 手机端的 touch 指针已由上面的 touch 监听处理，这里跳过，避免重复触发。
+        // 移动/抬起监听挂在 window 上（而非 setPointerCapture），避免捕获把后续 click
+        // 重定向到 nav，导致点击选槽失效。
+        let activePointerId: number | null = null;
+        const onWindowPointerMove = (event: PointerEvent) => {
+            if (event.pointerId !== activePointerId) return;
+            move(event.clientX, event.clientY);
+        };
+        const onWindowPointerUp = (event: PointerEvent) => {
+            if (event.pointerId !== activePointerId) return;
+            activePointerId = null;
+            window.removeEventListener('pointermove', onWindowPointerMove);
+            window.removeEventListener('pointerup', onWindowPointerUp);
+            window.removeEventListener('pointercancel', onWindowPointerUp);
+            end();
+        };
+        const onPointerDown = (event: PointerEvent) => {
+            if (event.pointerType === 'touch') return;
+            if (event.pointerType === 'mouse' && event.button !== 0) return;
+            begin(event.clientX, event.clientY, event.target);
+            activePointerId = event.pointerId;
+            window.addEventListener('pointermove', onWindowPointerMove);
+            window.addEventListener('pointerup', onWindowPointerUp);
+            window.addEventListener('pointercancel', onWindowPointerUp);
+        };
+
+        node.addEventListener('touchstart', onTouchStart, { passive: true });
+        node.addEventListener('touchmove', onTouchMove, { passive: true });
         node.addEventListener('touchend', end, { passive: true });
         node.addEventListener('touchcancel', end, { passive: true });
+        node.addEventListener('pointerdown', onPointerDown);
         return () => {
-            node.removeEventListener('touchstart', start);
-            node.removeEventListener('touchmove', move);
+            node.removeEventListener('touchstart', onTouchStart);
+            node.removeEventListener('touchmove', onTouchMove);
             node.removeEventListener('touchend', end);
             node.removeEventListener('touchcancel', end);
+            node.removeEventListener('pointerdown', onPointerDown);
+            window.removeEventListener('pointermove', onWindowPointerMove);
+            window.removeEventListener('pointerup', onWindowPointerUp);
+            window.removeEventListener('pointercancel', onWindowPointerUp);
         };
     }, [page]);
 

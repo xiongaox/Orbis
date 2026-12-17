@@ -128,7 +128,7 @@ export default function MainLayout({ sidebar, insightPanel, liuYiPanel, chart, c
                 正文自身的 px-2 已足够贴边；侧栏仍是浮起圆角卡片。
                 Pad 横屏仍用浮层式，避免与既有 Pad 布局的视觉预期冲突。 */}
             <main
-                className="relative flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col transition-transform duration-300 ease-out bg-background"
+                className="relative flex-1 min-h-0 min-w-0 flex flex-col transition-transform duration-300 ease-out bg-background will-change-transform"
                 style={inlineOffset ? { transform: inlineOffset } : undefined}
             >
                 {/* 并排式抽屉打开时，主内容上的透明点击区负责关闭（无遮罩，所以不影响观感） */}

@@ -34,7 +34,7 @@ export default function QimenPage({ lockedSnapshot, onSnapshotChange, lifePanInt
     const {
         useDesktopLayout, isPadLandscape,
         selectedDate, isDatePickerOpen, setIsDatePickerOpen, calculateQimenByDate,
-        isNewCaseModalOpen, editingCase, setIsNewCaseModalOpen, setEditingCase, setRefreshTrigger,
+        isNewCaseModalOpen, editingCase, setIsNewCaseModalOpen, setEditingCase, setRefreshTrigger, handleSelectCase,
         selectedPattern, setSelectedPattern,
         isCustomJuModalOpen, setIsCustomJuModalOpen, header, handleApplyCustomJu, setCustomJu,
         isAiModalOpen, setIsAiModalOpen, palaces, globalPatterns, selectedPalace, paiPanMethod, setPaiPanMethod, lockSnapshot,
@@ -91,12 +91,18 @@ export default function QimenPage({ lockedSnapshot, onSnapshotChange, lifePanInt
                         calculateQimenByDate(date, 0, method);
                     }}
                     onConfirm={(data) => {
+                        const wasEditing = !!editingCase;
                         setIsNewCaseModalOpen(false);
                         setEditingCase(null);
                         setLifePanDraft(null);
-                        setCustomJu(0);
-                        calculateQimenByDate(data.date, 0);
                         setRefreshTrigger(prev => prev + 1);
+                        if (!wasEditing && data.caseItem) {
+                            // 新建后立即选中该案例：顶部出现案例标题，盘面按案例时间/盘式排
+                            void handleSelectCase(data.caseItem.id, data.caseItem);
+                        } else {
+                            setCustomJu(0);
+                            calculateQimenByDate(data.date, 0);
+                        }
                     }}
                 />
             )}

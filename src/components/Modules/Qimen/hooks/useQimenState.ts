@@ -188,6 +188,10 @@ export function useQimenState({ lockedSnapshot, lifePanIntent }: UseQimenStateOp
         setIsLoading(true);
         setError(null);
         setSelectedDate(new Date());
+        // 回到「现在」= 离开当前案例：取消选中并清空案例标题，避免顶部显示的案例
+        // 与当前时间对不上（只取消选中，不删除案例；与上/下局的语义一致）。
+        setSelectedCaseId(null);
+        setCurrentCase(null);
         // 重置自定义局数为自动计算
         setCustomJu(0);
         setLifePan(null);

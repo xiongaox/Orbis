@@ -30,6 +30,8 @@ interface QimenNewCaseModalProps {
         description: string;
         feedback?: string;
         analysis?: string;
+        /** 已落库的案例（新建/编辑后返回），供调用方新建后立即选中 */
+        caseItem?: QimenCase;
     }) => void;
     initialData?: QimenCase | null; // Added prop for edit mode
     /** 新建预填草稿（终身局保存）：名称与求测时间自动带上，initialData（编辑）优先 */
@@ -78,6 +80,7 @@ export default function QimenNewCaseModal({ isOpen, onClose, onConfirm, initialD
         try {
             setIsSubmitting(true);
             // If initialData exists, UPDATE; else CREATE
+            let caseItem: QimenCase;
             if (initialData) {
                 // 正文（描述/反馈/断法）不在这里维护，更新时原样保留
                 const updateInput: UpdateQimenCaseInput = {
@@ -86,7 +89,7 @@ export default function QimenNewCaseModal({ isOpen, onClose, onConfirm, initialD
                     category,
                     pai_pan_method: method,
                 };
-                await qimenCaseService.updateCase(initialData.id, updateInput);
+                caseItem = await qimenCaseService.updateCase(initialData.id, updateInput);
             } else {
                 // 新建即把标题作为正文首句（提问）：案例详情首行自动带上题目，
                 // 不必再逐个手填；后续在详情里追加的问答会接在它后面
@@ -97,7 +100,7 @@ export default function QimenNewCaseModal({ isOpen, onClose, onConfirm, initialD
                     description: title.trim(),
                     pai_pan_method: method,
                 };
-                await qimenCaseService.createCase(createInput);
+                caseItem = await qimenCaseService.createCase(createInput);
             }
 
             onConfirm({
@@ -107,6 +110,7 @@ export default function QimenNewCaseModal({ isOpen, onClose, onConfirm, initialD
                 description: initialData?.description || '',
                 feedback: initialData?.feedback || '',
                 analysis: initialData?.analysis || '',
+                caseItem,
             });
         } catch (e) {
             console.error(e);

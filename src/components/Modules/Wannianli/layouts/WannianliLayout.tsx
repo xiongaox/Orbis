@@ -5,6 +5,7 @@ import { Solar, Lunar } from 'lunar-typescript';
 import { WEEK_DAYS_MON_FIRST, WEEK_DAYS_SUN_FIRST } from '../../../../constants/calendar';
 import HolidayCountdown from '../HolidayCountdown';
 import SideDrawer from '../../../UI/SideDrawer';
+import { INLINE_DRAWER_WIDTH, inlineDrawerOffset } from '../../../UI/inlineDrawerLayout';
 import type { CalendarDay } from '../hooks/useWannianliState';
 
 export interface WannianliLayoutProps {
@@ -48,6 +49,16 @@ export default function WannianliLayout(props: WannianliLayoutProps) {
         calendarData,
         onGoPaiPan
     } = props;
+
+    // 并排推拉式侧栏：打开时主内容整体平移让位（无遮罩、不叠窗），让位宽度与侧栏宽度共用
+    // INLINE_DRAWER_WIDTH。移动端倒计时右滑；Pad 横屏倒计时左滑、日期详情右滑，都走同一套逻辑。
+    const countdownInlineOpen = !useDesktopLayout && isCountdownOpen;
+    const detailInlineOpen = isPadLandscape && isDetailOpen;
+    const inlineOffset = countdownInlineOpen
+        ? inlineDrawerOffset(INLINE_DRAWER_WIDTH[isPadLandscape ? 'sm' : 'xs'], isPadLandscape ? 'left' : 'right')
+        : detailInlineOpen
+            ? inlineDrawerOffset(INLINE_DRAWER_WIDTH.md, 'right')
+            : undefined;
 
     const renderWeekHeader = () => {
         const weekDays = weekStart === 1 ? WEEK_DAYS_MON_FIRST : WEEK_DAYS_SUN_FIRST;
@@ -294,16 +305,28 @@ export default function WannianliLayout(props: WannianliLayoutProps) {
                     onSelectDate={(date: Date) => { setSelectedDate(date); setViewDate(date); }}
                 />
             )}
-            <main className={cn("flex-shrink-0 flex flex-col min-h-0", isPadLandscape ? 'h-full w-full border-r-0 overflow-y-auto' : useDesktopLayout ? 'h-full w-[65%] border-r border-border/50' : 'h-full w-full', isMobileLayout && 'overflow-y-auto')}>
+            <main
+                className={cn("relative flex-shrink-0 flex flex-col min-h-0 transition-transform duration-300 ease-out will-change-transform", isPadLandscape ? 'h-full w-full border-r-0 overflow-y-auto' : useDesktopLayout ? 'h-full w-[65%] border-r border-border/50' : 'h-full w-full', isMobileLayout && 'overflow-y-auto')}
+                style={inlineOffset ? { transform: inlineOffset } : undefined}
+            >
+                {/* 并排式侧栏打开时，主内容上的透明点击区负责关闭（无遮罩，不影响观感） */}
+                {(countdownInlineOpen || detailInlineOpen) && (
+                    <button
+                        type="button"
+                        aria-label="关闭侧栏"
+                        onClick={() => { setIsCountdownOpen(false); setIsDetailOpen(false); }}
+                        className="absolute inset-0 z-40"
+                    />
+                )}
                 {renderCalendarHeader()}
                 <div className={cn(isMobileLayout ? 'flex flex-col bg-muted/5 relative items-stretch justify-start p-2 pt-1' : isPadLandscape ? 'flex flex-col bg-muted/5 relative items-center justify-start p-2' : 'flex-1 flex flex-col overflow-hidden bg-muted/5 relative items-center justify-center p-2')}>
                     {isPadLandscape && (
                         <>
-                            <button type="button" onClick={() => setIsCountdownOpen(true)} className="absolute left-0 top-1/2 -translate-y-1/2 z-30 w-8 h-28 bg-transparent flex items-center justify-start group focus:outline-none" aria-label="打开节日倒计时">
+                            <button type="button" onClick={() => { setIsDetailOpen(false); setIsCountdownOpen(true); }} className="absolute left-0 top-1/2 -translate-y-1/2 z-30 w-8 h-28 bg-transparent flex items-center justify-start group focus:outline-none" aria-label="打开节日倒计时">
                                 <span className="w-[3px] h-20 rounded-r bg-primary/35 group-hover:bg-primary/70 group-active:bg-primary/80 transition-colors shadow-[0_0_0_1px_rgba(0,0,0,0.04)] dark:shadow-none" />
                                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity"><span className="px-2 py-1 rounded-md text-xs bg-card border border-border shadow-sm text-foreground/80 whitespace-nowrap">倒计时</span></span>
                             </button>
-                            <button type="button" onClick={() => setIsDetailOpen(true)} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 w-8 h-28 bg-transparent flex items-center justify-end group focus:outline-none" aria-label="打开日期详情">
+                            <button type="button" onClick={() => { setIsCountdownOpen(false); setIsDetailOpen(true); }} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 w-8 h-28 bg-transparent flex items-center justify-end group focus:outline-none" aria-label="打开日期详情">
                                 <span className="w-[3px] h-20 rounded-l bg-primary/35 group-hover:bg-primary/70 group-active:bg-primary/80 transition-colors shadow-[0_0_0_1px_rgba(0,0,0,0.04)] dark:shadow-none" />
                                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity"><span className="px-2 py-1 rounded-md text-xs bg-card border border-border shadow-sm text-foreground/80 whitespace-nowrap">详情</span></span>
                             </button>
@@ -354,12 +377,12 @@ export default function WannianliLayout(props: WannianliLayoutProps) {
                 </aside>
             )}
             {!useDesktopLayout && (
-                <SideDrawer open={isCountdownOpen} title="节日倒计时" side={isPadLandscape ? 'left' : 'right'} size={isPadLandscape ? 'sm' : 'xs'} hideHeader={isPadLandscape} onClose={() => setIsCountdownOpen(false)}>
+                <SideDrawer open={isCountdownOpen} title="节日倒计时" side={isPadLandscape ? 'left' : 'right'} size={isPadLandscape ? 'sm' : 'xs'} hideHeader={isPadLandscape} inline onClose={() => setIsCountdownOpen(false)}>
                     <HolidayCountdown variant="drawer" onSelectDate={(date: Date) => { setSelectedDate(date); setViewDate(date); setIsCountdownOpen(false); }} />
                 </SideDrawer>
             )}
             {isPadLandscape && (
-                <SideDrawer open={isDetailOpen} title="日期详情" side="right" hideHeader={isPadLandscape} onClose={() => setIsDetailOpen(false)}>
+                <SideDrawer open={isDetailOpen} title="日期详情" side="right" hideHeader={isPadLandscape} inline onClose={() => setIsDetailOpen(false)}>
                     {detailPanel}
                 </SideDrawer>
             )}

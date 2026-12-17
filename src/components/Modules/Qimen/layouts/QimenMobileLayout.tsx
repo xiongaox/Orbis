@@ -120,7 +120,7 @@ export default function QimenMobileLayout(props: QimenLayoutProps) {
                 主内容不再包内缩圆角外框（那圈 m-2 + 边框白占 16px 间距），
                 侧栏仍是浮起圆角卡片；内缩露出的就是根节点的应用底色。 */}
             <main
-                className="relative flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col transition-transform duration-300 ease-out bg-background"
+                className="relative flex-1 min-h-0 min-w-0 flex flex-col transition-transform duration-300 ease-out bg-background will-change-transform"
                 style={inlineOffset ? { transform: inlineOffset } : undefined}
             >
                 {/* 并排式抽屉打开时，主内容上的透明点击区负责关闭（无遮罩，不影响观感） */}
